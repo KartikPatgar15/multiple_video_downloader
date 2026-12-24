@@ -249,6 +249,7 @@
     <header>
       <h1>Batch Video Downloader</h1>
       <div class="status-pills">
+        <span id="lan-pill" class="pill" title="Open this URL on your phone (same Wi-Fi)">Mobile: ...</span>
         <span id="ytdlp-pill" class="pill">Checking yt-dlp...</span>
         <span id="ffmpeg-pill" class="pill">Checking ffmpeg...</span>
       </div>
@@ -359,8 +360,13 @@
       const data = await res.json();
       const ytPill = document.getElementById('ytdlp-pill');
       const ffPill = document.getElementById('ffmpeg-pill');
+      const lanPill = document.getElementById('lan-pill');
 
       const installBtn = document.getElementById('install-ytdlp-btn');
+
+      if (data.lan_url) {
+        lanPill.textContent = `Mobile (Wi-Fi): ${data.lan_url}`;
+      }
 
       if (data.ytdlp_found) {
         ytPill.textContent = 'yt-dlp: Ready';
@@ -509,6 +515,7 @@
               </div>
               <div style="display:flex; align-items:center; gap:8px;">
                 <span class="badge ${job.status}">${job.status}</span>
+                ${job.status === 'done' && job.filename ? `<a href="/api/file/${job.id}" download style="text-decoration:none;"><button type="button" class="secondary" style="padding:4px 10px; font-size:0.78rem;">Save</button></a>` : ''}
                 ${canCancel ? `<button class="danger-sm" onclick="cancelJob('${job.id}')">Cancel</button>` : ''}
               </div>
             </div>

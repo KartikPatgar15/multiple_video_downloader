@@ -2,6 +2,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import threading
 import uuid
@@ -30,6 +31,16 @@ JOBS: dict[str, dict] = {}
 JOB_ORDER: list[str] = []
 CANCEL_FLAGS: dict[str, threading.Event] = {}
 EXECUTOR = ThreadPoolExecutor(max_workers=MAX_CONCURRENT_DOWNLOADS)
+
+
+def get_lan_ip() -> str:
+    """Best-effort local network IPv4 address for mobile access."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            return s.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
 
 
 def resolve_ytdlp(custom_path: str = "") -> list[str] | None:
@@ -176,17 +187,20 @@ def run_download_job(job_id: str, cmd_prefix: list[str], quality: str, cookies_b
 
             m_dest = DEST_RE.search(line)
             if m_dest:
-                update_job(job_id, filename=Path(m_dest.group(1)).name)
+                p = Path(m_dest.group(1))
+                update_job(job_id, filename=p.name, filepath=str(p))
                 continue
 
             m_merge = MERGER_RE.search(line)
             if m_merge:
-                update_job(job_id, filename=Path(m_merge.group(1)).name)
+                p = Path(m_merge.group(1))
+                update_job(job_id, filename=p.name, filepath=str(p))
                 continue
 
             m_already = ALREADY_RE.search(line)
             if m_already:
-                update_job(job_id, filename=Path(m_already.group(1)).name, progress=100.0)
+                p = Path(m_already.group(1))
+                update_job(job_id, filename=p.name, filepath=str(p), progress=100.0)
 
         code = proc.wait()
         if cancel_event.is_set():
@@ -234,14 +248,34 @@ class RequestHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/health":
             ytdlp_cmd = resolve_ytdlp()
             ffmpeg_path = shutil.which("ffmpeg")
+            port = int(os.environ.get("PORT", "8765"))
+            lan_ip = get_lan_ip()
             self._send_json(
                 {
                     "ytdlp_found": ytdlp_cmd is not None,
                     "ytdlp_cmd": " ".join(ytdlp_cmd) if ytdlp_cmd else "",
                     "ffmpeg_found": ffmpeg_path is not None,
                     "default_output_dir": str(DEFAULT_OUTPUT_DIR),
+                    "lan_url": f"http://{lan_ip}:{port}",
                 }
             )
+            return
+
+        if parsed.path.startswith("/api/file/"):
+            jid = parsed.path.removeprefix("/api/file/").strip()
+            with JOBS_LOCK:
+                job = JOBS.get(jid)
+                fpath = Path(job["filepath"]) if job and job.get("filepath") else None
+            if not fpath or not fpath.is_file():
+                self._send_json({"error": "File not found"}, HTTPStatus.NOT_FOUND)
+                return
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", f'attachment; filename="{fpath.name}"')
+            self.send_header("Content-Length", str(fpath.stat().st_size))
+            self.end_headers()
+            with open(fpath, "rb") as f:
+                shutil.copyfileobj(f, self.wfile)
             return
 
         if parsed.path == "/api/jobs":
@@ -307,6 +341,7 @@ class RequestHandler(BaseHTTPRequestHandler):
                         "speed": "",
                         "eta": "",
                         "filename": "",
+                        "filepath": "",
                         "error": "",
                     }
                     JOB_ORDER.insert(0, jid)
@@ -378,8 +413,9 @@ class RequestHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     port = int(os.environ.get("PORT", "8765"))
-    server = ThreadingHTTPServer(("127.0.0.1", port), RequestHandler)
-    print(f"Batch Video Downloader running at http://127.0.0.1:{port}")
+    server = ThreadingHTTPServer(("0.0.0.0", port), RequestHandler)
+    lan_ip = get_lan_ip()
+    print(f"Batch Video Downloader running at http://127.0.0.1:{port} (LAN: http://{lan_ip}:{port})")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
