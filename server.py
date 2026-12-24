@@ -93,17 +93,20 @@ def build_ytdlp_args(
         output_template,
     ]
 
-    if quality == "1080p":
+    height_caps = {
+        "2160p": 2160,
+        "1440p": 1440,
+        "1080p": 1080,
+        "720p": 720,
+        "480p": 480,
+        "360p": 360,
+    }
+
+    if quality in height_caps:
+        h = height_caps[quality]
         args += [
             "-f",
-            "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
-            "--merge-output-format",
-            "mp4",
-        ]
-    elif quality == "720p":
-        args += [
-            "-f",
-            "bestvideo[height<=720]+bestaudio/best[height<=720]/best",
+            f"bestvideo[height<={h}]+bestaudio/best[height<={h}]/best",
             "--merge-output-format",
             "mp4",
         ]
