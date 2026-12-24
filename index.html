@@ -283,7 +283,10 @@
         </div>
         <div>
           <label for="ytdlp-path">yt-dlp Path (optional if on PATH)</label>
-          <input id="ytdlp-path" type="text" placeholder="Auto-detect" />
+          <div style="display:flex; gap:8px;">
+            <input id="ytdlp-path" type="text" placeholder="Auto-detect" />
+            <button id="install-ytdlp-btn" type="button" class="secondary" style="white-space:nowrap; padding:9px 12px;" onclick="installYtdlp()">Auto-Download</button>
+          </div>
         </div>
       </div>
 
@@ -357,12 +360,19 @@
       const ytPill = document.getElementById('ytdlp-pill');
       const ffPill = document.getElementById('ffmpeg-pill');
 
+      const installBtn = document.getElementById('install-ytdlp-btn');
+
       if (data.ytdlp_found) {
         ytPill.textContent = 'yt-dlp: Ready';
         ytPill.className = 'pill ok';
+        if (data.ytdlp_cmd && !ytdlpPathEl.value) {
+          ytdlpPathEl.placeholder = data.ytdlp_cmd;
+        }
+        installBtn.style.display = 'none';
       } else {
-        ytPill.textContent = 'yt-dlp: Not on PATH (set path below)';
+        ytPill.textContent = 'yt-dlp: Not found (click Auto-Download)';
         ytPill.className = 'pill warn';
+        installBtn.style.display = 'inline-block';
       }
 
       if (data.ffmpeg_found) {
@@ -381,6 +391,30 @@
     function showError(msg) {
       errorBanner.textContent = msg;
       errorBanner.style.display = msg ? 'block' : 'none';
+    }
+
+    async function installYtdlp() {
+      showError('');
+      const btn = document.getElementById('install-ytdlp-btn');
+      const prevText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Downloading...';
+      try {
+        const res = await fetch('/api/install-ytdlp', { method: 'POST', body: '{}' });
+        const data = await res.json();
+        if (!res.ok) {
+          showError(data.error || 'Failed to download yt-dlp.');
+          return;
+        }
+        ytdlpPathEl.value = data.path;
+        localStorage.setItem('ytdlp_path', data.path);
+        await checkHealth();
+      } catch (err) {
+        showError('Failed to download yt-dlp: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prevText;
+      }
     }
 
     async function startDownloads() {

@@ -10,8 +10,11 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 APP_DIR = Path(__file__).resolve().parent
+BIN_DIR = APP_DIR / "bin"
+LOCAL_YTDLP_BIN = BIN_DIR / ("yt-dlp.exe" if os.name == "nt" else "yt-dlp")
 DEFAULT_OUTPUT_DIR = Path.home() / "Downloads" / "BatchVideos"
 MAX_CONCURRENT_DOWNLOADS = 2
 
@@ -39,6 +42,9 @@ def resolve_ytdlp(custom_path: str = "") -> list[str] | None:
         found = shutil.which(custom)
         if found:
             return [found]
+
+    if LOCAL_YTDLP_BIN.is_file():
+        return [str(LOCAL_YTDLP_BIN)]
 
     found = shutil.which("yt-dlp")
     if found:
@@ -334,6 +340,28 @@ class RequestHandler(BaseHTTPRequestHandler):
                         CANCEL_FLAGS.pop(jid, None)
                 JOB_ORDER[:] = to_keep
             self._send_json({"ok": True})
+            return
+
+        if parsed.path == "/api/install-ytdlp":
+            BIN_DIR.mkdir(parents=True, exist_ok=True)
+            url = (
+                "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
+                if os.name == "nt"
+                else "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+            )
+            tmp_path = LOCAL_YTDLP_BIN.with_suffix(".tmp")
+            try:
+                req = Request(url, headers={"User-Agent": "batch-video-downloader"})
+                with urlopen(req, timeout=60) as resp, open(tmp_path, "wb") as out:
+                    shutil.copyfileobj(resp, out)
+                if os.name != "nt":
+                    os.chmod(tmp_path, 0o755)
+                tmp_path.replace(LOCAL_YTDLP_BIN)
+                self._send_json({"ok": True, "path": str(LOCAL_YTDLP_BIN)})
+            except Exception as exc:
+                if tmp_path.exists():
+                    tmp_path.unlink(missing_ok=True)
+                self._send_json({"error": f"Failed to download yt-dlp: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
             return
 
         if parsed.path == "/api/open-folder":
