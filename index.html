@@ -321,9 +321,34 @@
     document.getElementById('cookies').value = localStorage.getItem('cookies_browser') || 'none';
     document.getElementById('quality').value = localStorage.getItem('quality') || 'best';
 
-    urlsEl.addEventListener('input', () => {
+    function updateLinkCount() {
       const lines = urlsEl.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
       linkCountEl.textContent = `${lines.length} link${lines.length === 1 ? '' : 's'}`;
+    }
+
+    urlsEl.addEventListener('input', updateLinkCount);
+
+    urlsEl.addEventListener('paste', (e) => {
+      const raw = (e.clipboardData || window.clipboardData).getData('text');
+      if (!raw) return;
+      e.preventDefault();
+
+      const pastedLines = raw.trim().split(/\s+/).filter(Boolean).join('\n');
+      if (!pastedLines) return;
+
+      const start = urlsEl.selectionStart;
+      const end = urlsEl.selectionEnd;
+      const before = urlsEl.value.slice(0, start);
+      const after = urlsEl.value.slice(end);
+
+      const prefix = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
+      const suffix = after.startsWith('\n') ? '' : '\n';
+      const insert = prefix + pastedLines + suffix;
+
+      urlsEl.value = before + insert + after;
+      const newPos = before.length + prefix.length + pastedLines.length + 1;
+      urlsEl.setSelectionRange(newPos, newPos);
+      updateLinkCount();
     });
 
     async function checkHealth() {
