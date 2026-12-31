@@ -362,7 +362,13 @@
       <div id="error-banner" class="error-banner"></div>
 
       <div class="actions">
-        <span id="link-count" style="font-size: 0.85rem; color: var(--muted);">0 links</span>
+        <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+          <span id="link-count" style="font-size: 0.85rem; color: var(--muted);">0 links</span>
+          <label style="display:inline-flex; align-items:center; gap:6px; margin:0; font-weight:500; cursor:pointer; font-size:0.84rem;">
+            <input id="auto-save" type="checkbox" style="width:auto; margin:0; cursor:pointer;" />
+            Auto-save to this device
+          </label>
+        </div>
         <div class="btn-group">
           <button class="secondary" onclick="openFolder()">Open Save Folder</button>
           <button class="primary" onclick="startDownloads()">Download All</button>
@@ -373,7 +379,10 @@
     <div class="card">
       <div class="queue-header">
         <h2>Download Queue</h2>
-        <button class="secondary" style="padding: 6px 12px; font-size: 0.82rem;" onclick="clearCompleted()">Clear Completed</button>
+        <div style="display:flex; gap:8px;">
+          <button class="secondary" style="padding: 6px 12px; font-size: 0.82rem;" onclick="saveAllDone()">Save All</button>
+          <button class="secondary" style="padding: 6px 12px; font-size: 0.82rem;" onclick="clearCompleted()">Clear Completed</button>
+        </div>
       </div>
       <div id="job-list" class="job-list">
         <div class="empty">No downloads yet. Paste your links above and click Download All.</div>
@@ -387,11 +396,19 @@
     const errorBanner = document.getElementById('error-banner');
     const outputDirEl = document.getElementById('output-dir');
     const ytdlpPathEl = document.getElementById('ytdlp-path');
+    const autoSaveEl = document.getElementById('auto-save');
+    const autoSavedIds = new Set();
+    let initialLoadDone = false;
+    let latestJobs = [];
 
     // Restore saved settings
     ytdlpPathEl.value = localStorage.getItem('ytdlp_path') || '';
     document.getElementById('cookies').value = localStorage.getItem('cookies_browser') || 'none';
     document.getElementById('quality').value = localStorage.getItem('quality') || 'best';
+    autoSaveEl.checked = localStorage.getItem('auto_save') === 'true';
+    autoSaveEl.addEventListener('change', () => {
+      localStorage.setItem('auto_save', autoSaveEl.checked ? 'true' : 'false');
+    });
 
     function updateLinkCount() {
       const lines = urlsEl.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -561,10 +578,43 @@
       }[s]));
     }
 
+    function triggerFileSave(id) {
+      const a = document.createElement('a');
+      a.href = `/api/file/${id}`;
+      a.download = '';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    function saveAllDone() {
+      const doneJobs = latestJobs.filter(j => j.status === 'done' && j.filename);
+      doneJobs.forEach((job, idx) => {
+        setTimeout(() => triggerFileSave(job.id), idx * 350);
+      });
+    }
+
     async function refreshJobs() {
       const res = await fetch('/api/jobs');
       const data = await res.json();
       const list = document.getElementById('job-list');
+      latestJobs = data.jobs;
+
+      if (!initialLoadDone) {
+        data.jobs.forEach(j => {
+          if (j.status === 'done') autoSavedIds.add(j.id);
+        });
+        initialLoadDone = true;
+      } else if (autoSaveEl.checked) {
+        let delay = 0;
+        data.jobs.forEach(j => {
+          if (j.status === 'done' && j.filename && !autoSavedIds.has(j.id)) {
+            autoSavedIds.add(j.id);
+            setTimeout(() => triggerFileSave(j.id), delay);
+            delay += 350;
+          }
+        });
+      }
 
       if (!data.jobs.length) {
         list.innerHTML = '<div class="empty">No downloads yet. Paste your links above and click Download All.</div>';
