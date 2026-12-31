@@ -318,14 +318,15 @@ class RequestHandler(BaseHTTPRequestHandler):
 
             valid_urls: list[str] = []
             seen: set[str] = set()
-            for u in raw_urls:
-                u = str(u).strip()
-                if not u or u in seen:
-                    continue
-                p = urlparse(u)
-                if p.scheme in ("http", "https") and p.netloc:
-                    seen.add(u)
-                    valid_urls.append(u)
+            for raw_item in raw_urls:
+                for u in re.split(r"(?=https?://)", str(raw_item).strip(), flags=re.IGNORECASE):
+                    u = u.strip()
+                    if not u or u in seen:
+                        continue
+                    p = urlparse(u)
+                    if p.scheme in ("http", "https") and p.netloc:
+                        seen.add(u)
+                        valid_urls.append(u)
 
             if not valid_urls:
                 self._send_json({"error": "No valid http/https URLs provided."}, HTTPStatus.BAD_REQUEST)

@@ -405,7 +405,12 @@
       if (!raw) return;
       e.preventDefault();
 
-      const pastedLines = raw.trim().split(/\s+/).filter(Boolean).join('\n');
+      const pastedLines = raw
+        .replace(/(https?:\/\/)/gi, '\n$1')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .join('\n');
       if (!pastedLines) return;
 
       const start = urlsEl.selectionStart;
