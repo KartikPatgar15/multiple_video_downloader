@@ -18,6 +18,7 @@ BIN_DIR = APP_DIR / "bin"
 LOCAL_YTDLP_BIN = BIN_DIR / ("yt-dlp.exe" if os.name == "nt" else "yt-dlp")
 DEFAULT_OUTPUT_DIR = Path.home() / "Downloads" / "BatchVideos"
 MAX_CONCURRENT_DOWNLOADS = 2
+SUBPROCESS_FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 PROGRESS_RE = re.compile(
     r"\[download\]\s+(\d+(?:\.\d+)?)%(?:\s+of\s+~?\s*([^\s]+))?(?:\s+at\s+([^\s]+))?(?:\s+ETA\s+([^\s]+))?"
@@ -68,6 +69,7 @@ def resolve_ytdlp(custom_path: str = "") -> list[str] | None:
             capture_output=True,
             text=True,
             timeout=5,
+            creationflags=SUBPROCESS_FLAGS,
         )
         if res.returncode == 0:
             return ["python", "-m", "yt_dlp"]
@@ -157,6 +159,7 @@ def run_download_job(job_id: str, cmd_prefix: list[str], quality: str, cookies_b
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            creationflags=SUBPROCESS_FLAGS,
         )
 
         assert proc.stdout is not None
